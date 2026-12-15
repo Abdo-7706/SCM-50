@@ -1,0 +1,24 @@
+{
+  "studentId": "049",
+  "assignmentNumber": 50,
+  "project": "Training",
+  "services": {
+    "serviceA": "EnrolmentService",
+    "serviceB": "SeatCapacityService"
+  },
+  "businessRules": {
+    "maxActiveEnrolmentsPerTeamPerCourse": 1,
+    "minSeatsPerEnrolment": 1,
+    "maxSeatsPerEnrolment": 5
+  },
+  "initialResources": [
+    { "resourceId": "50-R1", "courseName": "Cloud Architecture", "initialCapacity": 70 },
+    { "resourceId": "50-R2", "courseName": "Distributed Systems", "initialCapacity": 75 },
+    { "resourceId": "50-R3", "courseName": "DevOps & Containers", "initialCapacity": 80 }
+  ],
+  "deployment": {
+    "namespace": "scm-50",
+    "serviceAImage": "scm-50-service-a:1.0.0",
+    "serviceBImage": "scm-50-service-b:1.0.0"
+  }
+}
