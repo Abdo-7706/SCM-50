@@ -1,57 +1,26 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using ServiceB.Services;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls("http://0.0.0.0:5002");
+
+// Configure Kestrel to use HTTP/2 (h2c) for gRPC on port 5002
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.ListenAnyIP(5002, listenOptions =>
+    {
+        listenOptions.Protocols = HttpProtocols.Http2;
+    });
+});
+
+builder.Services.AddSingleton<CapacityStore>();
+builder.Services.AddGrpc();
 
 var app = builder.Build();
 
-var capacityStore = new CapacityStore();
-
-app.MapGet("/internal/capacity", () => Results.Ok(capacityStore.GetAll()));
-
-app.MapGet("/internal/capacity/{resourceId}", (string resourceId) =>
-{
-    var res = capacityStore.GetById(resourceId);
-    return res is null
-        ? Results.NotFound(new { error = $"Resource '{resourceId}' not found." })
-        : Results.Ok(res);
-});
-
-app.MapPost("/internal/capacity/reserve", (ReserveRequest req) =>
-{
-    var result = capacityStore.Reserve(req.TransactionId, req.ResourceId, req.Seats);
-    return result.Success
-        ? Results.Ok(new { message = "Reserved", availableSeats = result.AvailableSeats })
-        : Results.Json(new { error = result.Error }, statusCode: result.StatusCode);
-});
-
-app.MapPost("/internal/capacity/adjust", (AdjustRequest req) =>
-{
-    var result = capacityStore.Adjust(req.TransactionId, req.NewResourceId, req.NewSeats);
-    return result.Success
-        ? Results.Ok(new { message = "Adjusted", availableSeats = result.AvailableSeats })
-        : Results.Json(new { error = result.Error }, statusCode: result.StatusCode);
-});
-
-app.MapPost("/internal/capacity/release", (ReleaseRequest req) =>
-{
-    var result = capacityStore.Release(req.TransactionId);
-    return result.Success
-        ? Results.Ok(new { message = "Released", availableSeats = result.AvailableSeats })
-        : Results.Json(new { error = result.Error }, statusCode: result.StatusCode);
-});
-
-app.MapPost("/internal/capacity/reset", () =>
-{
-    capacityStore.Reset();
-    return Results.Ok(new { message = "Service B reset to initial capacities.", resources = capacityStore.GetAll() });
-});
+app.MapGrpcService<CapacityGrpcServiceImpl>();
 
 app.Run();
-
-public record ReserveRequest(string TransactionId, string ResourceId, int Seats);
-public record AdjustRequest(string TransactionId, string NewResourceId, int NewSeats);
-public record ReleaseRequest(string TransactionId);
 
 public class CourseCapacity
 {
@@ -178,7 +147,6 @@ public class CapacityStore
                 if (targetCourse.AvailableSeats < newSeats)
                     return (false, 409, $"Insufficient capacity on '{targetCourse.ResourceId}'. Available: {targetCourse.AvailableSeats}, Requested: {newSeats}.", targetCourse.AvailableSeats);
 
-                // Release from old course & reserve on new course atomically
                 oldCourse.AvailableSeats += entry.Seats;
                 oldCourse.ReservedSeats -= entry.Seats;
 

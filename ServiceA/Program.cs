@@ -1,4 +1,5 @@
 using Microsoft.OpenApi.Models;
+using Scm50.Grpc;
 using ServiceA.Models;
 using ServiceA.Services;
 using ServiceA.Swagger;
@@ -8,11 +9,11 @@ builder.WebHost.UseUrls("http://0.0.0.0:5001");
 
 var serviceBUrl = Environment.GetEnvironmentVariable("SERVICE_B_URL") ?? "http://localhost:5002";
 
-builder.Services.AddHttpClient<ICapacityClient, HttpCapacityClient>(client =>
+builder.Services.AddGrpcClient<CapacityGrpcService.CapacityGrpcServiceClient>(options =>
 {
-    client.BaseAddress = new Uri(serviceBUrl);
-    client.Timeout = TimeSpan.FromSeconds(5);
+    options.Address = new Uri(serviceBUrl);
 });
+builder.Services.AddSingleton<ICapacityClient, GrpcCapacityClient>();
 
 builder.Services.AddSingleton<EnrolmentService>();
 builder.Services.AddEndpointsApiExplorer();

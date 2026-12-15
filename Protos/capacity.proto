@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+option csharp_namespace = "Scm50.Grpc";
+
+package capacity;
+
+service CapacityGrpcService {
+  rpc GetAllCapacities (EmptyRequest) returns (CapacityListResponse);
+  rpc GetCapacity (GetCapacityRequest) returns (CourseCapacityReply);
+  rpc Reserve (ReserveRequest) returns (CapacityMutationReply);
+  rpc Adjust (AdjustRequest) returns (CapacityMutationReply);
+  rpc Release (ReleaseRequest) returns (CapacityMutationReply);
+  rpc Reset (EmptyRequest) returns (ResetReply);
+}
+
+message EmptyRequest {}
+
+message GetCapacityRequest {
+  string resource_id = 1;
+}
+
+message CourseCapacityReply {
+  bool found = 1;
+  string resource_id = 2;
+  string course_name = 3;
+  int32 initial_capacity = 4;
+  int32 available_seats = 5;
+  int32 reserved_seats = 6;
+  string error = 7;
+}
+
+message CapacityListResponse {
+  repeated CourseCapacityReply items = 1;
+}
+
+message ReserveRequest {
+  string transaction_id = 1;
+  string resource_id = 2;
+  int32 seats = 3;
+}
+
+message AdjustRequest {
+  string transaction_id = 1;
+  string new_resource_id = 2;
+  int32 new_seats = 3;
+}
+
+message ReleaseRequest {
+  string transaction_id = 1;
+}
+
+message CapacityMutationReply {
+  bool success = 1;
+  int32 status_code = 2;
+  string error = 3;
+  int32 available_seats = 4;
+}
+
+message ResetReply {
+  bool success = 1;
+  repeated CourseCapacityReply items = 2;
+}
