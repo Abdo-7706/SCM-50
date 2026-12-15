@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetCourseAvailability xmlns="http://scm50.training/soap">
+      <resourceId>50-INVALID</resourceId>
+    </GetCourseAvailability>
+  </soap:Body>
+</soap:Envelope>

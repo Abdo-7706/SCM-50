@@ -1,3 +1,8 @@
+using CoreWCF;
+using CoreWCF.Channels;
+using CoreWCF.Configuration;
+using CoreWCF.Description;
+using ServiceA.Soap;
 using Microsoft.OpenApi.Models;
 using Scm50.Grpc;
 using ServiceA.Models;
@@ -28,12 +33,28 @@ builder.Services.AddSwaggerGen(options =>
     options.OperationFilter<EnrolmentExamplesFilter>();
 });
 
+builder.Services.AddServiceModelServices();
+builder.Services.AddServiceModelMetadata();
+builder.Services.AddSingleton<IServiceBehavior, UseRequestHeadersForMetadataAddressBehavior>();
+builder.Services.AddSingleton<AvailabilitySoapService>();
+
 var app = builder.Build();
 
 app.UseSwagger();
 app.UseSwaggerUI(c =>
 {
     c.SwaggerEndpoint("/swagger/v1/swagger.json", "SCM-50 Enrolment API v1");
+});
+
+app.UseServiceModel(serviceBuilder =>
+{
+    serviceBuilder.AddService<AvailabilitySoapService>();
+    serviceBuilder.AddServiceEndpoint<AvailabilitySoapService, IAvailabilitySoapService>(
+        new BasicHttpBinding(BasicHttpSecurityMode.None),
+        "/soap/availability");
+
+    var metadataBehavior = app.Services.GetRequiredService<ServiceMetadataBehavior>();
+    metadataBehavior.HttpGetEnabled = true;
 });
 
 // 1. POST - Create Enrolment
