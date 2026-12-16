@@ -332,7 +332,20 @@ void AssertCondition(List<string> log, string name, bool condition, string detai
 
 async Task AssertCapacityAsync(List<string> log, HttpClient http, string token, string resourceId, int expectedSeats, string label)
 {
-    var resp = await SendJsonAsync(http, HttpMethod.Get, "/api/capacities", token);
+    (HttpStatusCode Status, string Body) resp = default;
+    for (int attempt = 0; attempt < 6; attempt++)
+    {
+        resp = await SendJsonAsync(http, HttpMethod.Get, "/api/capacities", token);
+        if (resp.Status == HttpStatusCode.OK) break;
+        await Task.Delay(500);
+    }
+
+    if (resp.Status != HttpStatusCode.OK)
+    {
+        AssertCondition(log, $"{label} ({resourceId}={expectedSeats})", false, $"HTTP {(int)resp.Status}: {resp.Body}");
+        return;
+    }
+
     using var doc = JsonDocument.Parse(resp.Body);
     int actual = -1;
     foreach (var item in doc.RootElement.EnumerateArray())
