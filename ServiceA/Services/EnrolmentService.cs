@@ -6,6 +6,7 @@ namespace ServiceA.Services;
 public class EnrolmentService
 {
     private readonly ICapacityClient _capacityClient;
+    private readonly WebSocketNotificationManager _wsManager;
     private readonly SemaphoreSlim _mutex = new(1, 1);
     private readonly Dictionary<string, Enrolment> _enrolments = new(StringComparer.OrdinalIgnoreCase);
     private int _counter = 0;
@@ -13,9 +14,11 @@ public class EnrolmentService
     public int MinSeats { get; }
     public int MaxSeats { get; }
 
-    public EnrolmentService(ICapacityClient capacityClient)
+    public EnrolmentService(ICapacityClient capacityClient, WebSocketNotificationManager wsManager)
     {
         _capacityClient = capacityClient;
+        _wsManager = wsManager;
+
         var configPath = FindConfigFile();
         using var doc = JsonDocument.Parse(File.ReadAllText(configPath));
         var rules = doc.RootElement.GetProperty("businessRules");
@@ -35,7 +38,6 @@ public class EnrolmentService
         await _mutex.WaitAsync();
         try
         {
-            // Business Rule: One active enrolment per team per course
             bool hasDuplicate = _enrolments.Values.Any(e =>
                 e.Status == "Active" &&
                 e.TeamId.Equals(teamId, StringComparison.OrdinalIgnoreCase) &&
@@ -65,6 +67,9 @@ public class EnrolmentService
             };
 
             _enrolments[txId] = enrolment;
+
+            await _wsManager.NotifyAsync(txId, resourceId, "Created", capResult.AvailableSeats);
+
             return (true, 201, "", enrolment);
         }
         finally
@@ -117,7 +122,6 @@ public class EnrolmentService
             if (existing.Status != "Active")
                 return (false, 409, $"Cannot update enrolment '{id}' because its status is '{existing.Status}'.", null);
 
-            // Business Rule: One active enrolment per team per course (excluding current enrolment)
             bool hasDuplicate = _enrolments.Values.Any(e =>
                 !e.Id.Equals(existing.Id, StringComparison.OrdinalIgnoreCase) &&
                 e.Status == "Active" &&
@@ -127,6 +131,7 @@ public class EnrolmentService
             if (hasDuplicate)
                 return (false, 409, $"Team '{teamId}' already has another active enrolment for course '{resourceId}'.", null);
 
+            var oldResourceId = existing.ResourceId;
             var capResult = await _capacityClient.AdjustAsync(existing.Id, resourceId, req.Seats);
             if (!capResult.Success)
                 return (false, capResult.StatusCode, capResult.Error, null);
@@ -135,6 +140,18 @@ public class EnrolmentService
             existing.ResourceId = resourceId;
             existing.Seats = req.Seats;
             existing.UpdatedAt = DateTime.UtcNow;
+
+            await _wsManager.NotifyAsync(existing.Id, resourceId, "Updated", capResult.AvailableSeats);
+
+            // If course changed, also notify subscribers of the previous course
+            if (!oldResourceId.Equals(resourceId, StringComparison.OrdinalIgnoreCase))
+            {
+                var oldCap = await _capacityClient.GetCapacityByIdAsync(oldResourceId);
+                if (oldCap.Found && oldCap.Data is not null)
+                {
+                    await _wsManager.NotifyAsync(existing.Id, oldResourceId, "Updated", oldCap.Data.AvailableSeats);
+                }
+            }
 
             return (true, 200, "", existing);
         }
@@ -161,6 +178,8 @@ public class EnrolmentService
 
             existing.Status = "Cancelled";
             existing.UpdatedAt = DateTime.UtcNow;
+
+            await _wsManager.NotifyAsync(existing.Id, existing.ResourceId, "Cancelled", capResult.AvailableSeats);
 
             return (true, 200, "", existing);
         }

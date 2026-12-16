@@ -38,7 +38,27 @@ builder.Services.AddServiceModelMetadata();
 builder.Services.AddSingleton<IServiceBehavior, UseRequestHeadersForMetadataAddressBehavior>();
 builder.Services.AddSingleton<AvailabilitySoapService>();
 
+builder.Services.AddSingleton<WebSocketNotificationManager>();
+
 var app = builder.Build();
+
+app.UseWebSockets(new WebSocketOptions
+{
+    KeepAliveInterval = TimeSpan.FromSeconds(30)
+});
+
+app.Map("/ws", async (HttpContext context, WebSocketNotificationManager wsManager) =>
+{
+    if (!context.WebSockets.IsWebSocketRequest)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await context.Response.WriteAsJsonAsync(new ErrorResponse { Error = "WebSocket connection expected." });
+        return;
+    }
+
+    using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
+    await wsManager.HandleClientAsync(webSocket);
+});
 
 app.UseSwagger();
 app.UseSwaggerUI(c =>
