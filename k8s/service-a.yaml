@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: service-a
+  namespace: scm-50
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: service-a
+  template:
+    metadata:
+      labels:
+        app: service-a
+        version: "1.0.0"
+    spec:
+      containers:
+        - name: service-a
+          image: scm-50-service-a:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5001
+          env:
+            - name: SERVICE_B_URL
+              value: "http://service-b:5002"
+            - name: JWT_ISSUER
+              value: "scm-50-auth"
+            - name: JWT_AUDIENCE
+              value: "scm-50-api"
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: scm-50-secrets
+                  key: JWT_SECRET
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: service-a
+  namespace: scm-50
+spec:
+  type: ClusterIP
+  selector:
+    app: service-a
+  ports:
+    - name: http
+      port: 5001
+      targetPort: 5001
